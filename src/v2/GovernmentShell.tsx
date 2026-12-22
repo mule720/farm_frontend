@@ -4,6 +4,7 @@
 // programmes (role: gov_viewer). Read-only, de-identified aggregates across
 // farms that have opted in to data sharing, plus district advisory broadcast.
 // ─────────────────────────────────────────────────────────────────────────────
+import FieldNetwork from '@/pages/registry/FieldNetwork';
 import React, { useState } from 'react';
 import { usePageBridge } from '@/lib/assistant/bridge';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,10 +25,11 @@ export const GOV_TABS = [
   { id: 'registry',       icon: '🗺️', label: 'District Registry' },
   { id: 'advisories',     icon: '📣', label: 'Advisories' },
   { id: 'programmes',     icon: '📂', label: 'Programmes' },
+  { id: 'network',        icon: '🏢', label: 'Field network' },
   { id: 'team',           icon: '👥', label: 'Team & Branches' },
 ] as const;
 
-const TAB_MODULE: Record<string, string> = { overview: 'gov-dashboards', ecosystem: 'gov-dashboards', map: 'gov-dashboards', production: 'gov-dashboards', markets: 'gov-dashboards', health: 'gov-dashboards', sustainability: 'gov-dashboards', registry: 'registry', advisories: 'advisories', programmes: 'programmes', team: 'team' };
+const TAB_MODULE: Record<string, string> = { overview: 'gov-dashboards', ecosystem: 'gov-dashboards', map: 'gov-dashboards', production: 'gov-dashboards', markets: 'gov-dashboards', health: 'gov-dashboards', sustainability: 'gov-dashboards', registry: 'registry', network: 'field-network', advisories: 'advisories', programmes: 'programmes', team: 'team' };
 
 export type GovTab = typeof GOV_TABS[number]['id'];
 
@@ -86,7 +88,7 @@ export default function GovernmentShell() {
       </aside>
 
       <div className={`flex-1 transition-all duration-300 ${open ? 'ml-60' : 'ml-14'}`}>
-        {activeTab === 'team' ? <TeamPermissions accent="amber" /> : activeTab === 'programmes' ? <PartnerDashboard /> : activeTab === 'ecosystem' ? <EcosystemDashboard /> : activeTab === 'map' ? <NationalMap onOpenDistrict={(province, district) => { setPreset({ province, district }); setActiveTab('overview'); }} /> : <GovernmentDashboard activeTab={activeTab} setActiveTab={setActiveTab} preset={preset} />}
+        {activeTab === 'network' ? <FieldNetwork /> : activeTab === 'team' ? <TeamPermissions accent="amber" /> : activeTab === 'programmes' ? <PartnerDashboard /> : activeTab === 'ecosystem' ? <EcosystemDashboard /> : activeTab === 'map' ? <NationalMap onOpenDistrict={(province, district) => { setPreset({ province, district }); setActiveTab('overview'); }} /> : <GovernmentDashboard activeTab={activeTab} setActiveTab={setActiveTab} preset={preset} />}
       </div>
     </div>
   );
