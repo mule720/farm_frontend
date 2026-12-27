@@ -83,22 +83,68 @@ function Overview() {
   );
 }
 
+function OrgDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
+      <div onClick={e => e.stopPropagation()} className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3">
+        <div className="flex justify-between items-center"><h3 className="font-bold text-slate-900">{title}</h3><button onClick={onClose} className="text-slate-400 text-xl leading-none">×</button></div>
+        {children}
+      </div>
+    </div>
+  );
+}
+const field = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500';
+
 function Organisations() {
   const [rows, setRows] = useState<any[] | null>(null);
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
+  const [adminFor, setAdminFor] = useState<any | null>(null);
+  const [newOrg, setNewOrg] = useState(false);
+  const [done, setDone] = useState<{ email: string; pw: string; org: string } | null>(null);
+  const [f, setF] = useState({ fullName: '', email: '', phone: '', name: '', orgType: 'government', country: '' });
+  const [msg, setMsg] = useState('');
   const load = useCallback((s: string) => {
     gqlRequest<any>('query($s:String){ platformOrganisations(search:$s, limit:300) }', { s }).then(r => setRows(parse(r.platformOrganisations))).catch(e => setErr(e.message));
   }, []);
   useEffect(() => { const t = setTimeout(() => load(q), 250); return () => clearTimeout(t); }, [q, load]);
+  const canAdmin = (o: any) => ['government', 'ngo', 'donor', 'farm'].includes(o.orgType);
+
+  async function createAdmin(e: React.FormEvent) {
+    e.preventDefault(); setMsg('');
+    try {
+      const r: any = await gqlRequest('mutation($o:ID!,$n:String!,$e:String!,$p:String!){ platformCreateOrgAdmin(organizationId:$o, fullName:$n, email:$e, phone:$p){ tempPassword signInEmail } }',
+        { o: adminFor.id, n: f.fullName, e: f.email, p: f.phone });
+      setDone({ email: r.platformCreateOrgAdmin.signInEmail, pw: r.platformCreateOrgAdmin.tempPassword, org: adminFor.name });
+      setAdminFor(null); setF({ ...f, fullName: '', email: '', phone: '' }); load(q);
+    } catch (x: any) { setMsg(x.message); }
+  }
+  async function createOrg(e: React.FormEvent) {
+    e.preventDefault(); setMsg('');
+    try {
+      await gqlRequest('mutation($n:String!,$t:String!,$c:String){ platformCreateOrganization(name:$n, orgType:$t, country:$c){ ok } }', { n: f.name, t: f.orgType, c: f.country });
+      setNewOrg(false); setF({ ...f, name: '' }); load(q);
+    } catch (x: any) { setMsg(x.message); }
+  }
   return (
     <div className="space-y-4">
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name…" className="w-full max-w-sm border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      {done && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm">
+          <b>Administrator created for {done.org}.</b> Sign-in: {done.email}. Temporary password: <code className="bg-white px-2 py-0.5 rounded border">{done.pw}</code>
+          <button className="ml-2 text-emerald-700 underline" onClick={() => navigator.clipboard?.writeText(done.pw)}>Copy</button>
+          <p className="text-xs text-emerald-700 mt-1">Shown once and never stored in readable form. Pass it to the administrator on a private channel and ask them to change it after signing in.</p>
+          <button className="text-xs text-slate-500 mt-1" onClick={() => setDone(null)}>Dismiss</button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3 justify-between">
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name…" className="w-full max-w-sm border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <button onClick={() => { setMsg(''); setNewOrg(true); }} className="px-3 py-2 rounded-lg text-sm font-medium bg-emerald-600 text-white">New organisation</button>
+      </div>
       {err && <p className="text-red-600 text-sm">{err}</p>}
       <div className={`${card} p-0 overflow-x-auto`}>
-        <table className="w-full text-sm min-w-[640px]">
+        <table className="w-full text-sm min-w-[720px]">
           <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-400 border-b border-slate-100">
-            <th className="px-4 py-3">Name</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">Country</th><th className="px-4 py-3">Plan</th><th className="px-4 py-3 text-right">People</th><th className="px-4 py-3">Joined</th>
+            <th className="px-4 py-3">Name</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">Country</th><th className="px-4 py-3">Plan</th><th className="px-4 py-3 text-right">People</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3"></th>
           </tr></thead>
           <tbody>
             {(rows ?? []).map(o => (
@@ -109,12 +155,37 @@ function Organisations() {
                 <td className="px-4 py-2.5 text-slate-600 capitalize">{o.plan}</td>
                 <td className="px-4 py-2.5 text-right text-slate-600">{o.users ?? '—'}</td>
                 <td className="px-4 py-2.5 text-slate-500">{new Date(o.createdAt).toLocaleDateString()}</td>
+                <td className="px-4 py-2.5 text-right">{canAdmin(o) && <button onClick={() => { setMsg(''); setAdminFor(o); }} className="text-emerald-700 text-xs font-medium hover:underline">Create administrator</button>}</td>
               </tr>
             ))}
-            {rows && rows.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">Nothing found.</td></tr>}
+            {rows && rows.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">Nothing found.</td></tr>}
           </tbody>
         </table>
       </div>
+      {adminFor && (
+        <OrgDialog title={`Administrator for ${adminFor.name}`} onClose={() => setAdminFor(null)}>
+          <form onSubmit={createAdmin} className="space-y-3">
+            <div><label className="text-xs text-slate-500">Full name *</label><input required className={field} value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} /></div>
+            <div><label className="text-xs text-slate-500">Email (used to sign in) *</label><input required type="email" className={field} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></div>
+            <div><label className="text-xs text-slate-500">Phone *</label><input required className={field} value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></div>
+            <p className="text-xs text-slate-500">They become the organisation's administrator and can then add their own officers. A temporary password is shown once.</p>
+            {msg && <p className="text-sm text-red-600">{msg}</p>}
+            <div className="flex gap-2"><button type="button" onClick={() => setAdminFor(null)} className="flex-1 px-3 py-2 rounded-lg text-sm border border-slate-300">Cancel</button><button className="flex-1 px-3 py-2 rounded-lg text-sm bg-emerald-600 text-white">Create administrator</button></div>
+          </form>
+        </OrgDialog>
+      )}
+      {newOrg && (
+        <OrgDialog title="New organisation" onClose={() => setNewOrg(false)}>
+          <form onSubmit={createOrg} className="space-y-3">
+            <div><label className="text-xs text-slate-500">Name *</label><input required className={field} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. University of Zambia: School of Veterinary Medicine" /></div>
+            <div><label className="text-xs text-slate-500">Type</label>
+              <select className={field} value={f.orgType} onChange={e => setF({ ...f, orgType: e.target.value })}><option value="government">Government</option><option value="ngo">NGO / research partner</option><option value="donor">Donor programme</option><option value="farm">Farm / business</option></select></div>
+            <div><label className="text-xs text-slate-500">Country</label><input className={field} value={f.country} onChange={e => setF({ ...f, country: e.target.value })} /></div>
+            {msg && <p className="text-sm text-red-600">{msg}</p>}
+            <div className="flex gap-2"><button type="button" onClick={() => setNewOrg(false)} className="flex-1 px-3 py-2 rounded-lg text-sm border border-slate-300">Cancel</button><button className="flex-1 px-3 py-2 rounded-lg text-sm bg-emerald-600 text-white">Create</button></div>
+          </form>
+        </OrgDialog>
+      )}
     </div>
   );
 }
